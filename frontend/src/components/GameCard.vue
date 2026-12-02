@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { formatPlayers, formatSizeMB } from '../composables/useGameDetails'
 import type { Game } from '../types/game'
 
 const props = defineProps<{
@@ -9,6 +10,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'toggle-wishlist', nsuid: string): void
+  (e: 'select-game', game: Game): void
 }>()
 
 const imgStage = ref<'proxy' | 'direct' | 'failed'>('proxy')
@@ -74,6 +76,13 @@ const formattedEndDate = computed(() => {
   return `${d.getMonth() + 1}/${d.getDate()}`
 })
 
+const playersLabel = computed(() =>
+  formatPlayers(props.game.playersMax, props.game.playersText)
+)
+const sizeLabel = computed(() => formatSizeMB(props.game.sizeMB))
+const hasChinese = computed(() => props.game.languages?.includes('zh') ?? false)
+const topCategories = computed(() => (props.game.categories ?? []).slice(0, 2))
+
 function formatTwd(price: number): string {
   return `NT$ ${price.toLocaleString('zh-TW')}`
 }
@@ -81,10 +90,11 @@ function formatTwd(price: number): string {
 
 <template>
   <article
-    class="group flex flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/90 shadow-lg transition hover:-translate-y-0.5 hover:border-slate-700 hover:shadow-xl"
+    class="group flex cursor-pointer flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/90 shadow-lg transition hover:-translate-y-0.5 hover:border-slate-700 hover:shadow-xl"
+    @click="emit('select-game', game)"
   >
     <div class="relative aspect-video w-full overflow-hidden bg-slate-800">
-      <a :href="game.storeUrl" target="_blank" rel="noopener noreferrer" class="block h-full w-full">
+      <div class="block h-full w-full">
         <img
           v-if="displayImageUrl"
           :src="displayImageUrl"
@@ -100,7 +110,7 @@ function formatTwd(price: number): string {
         >
           無封面圖片
         </div>
-      </a>
+      </div>
 
       <!-- Top-left badges -->
       <div class="pointer-events-none absolute left-2.5 top-2.5 flex flex-wrap gap-1.5">
@@ -141,20 +151,49 @@ function formatTwd(price: number): string {
 
     <div class="flex flex-1 flex-col justify-between p-4">
       <div>
-        <a
-          :href="game.storeUrl"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="line-clamp-2 text-base font-semibold leading-snug text-slate-100 transition hover:text-rose-400"
+        <h3
+          class="line-clamp-2 text-base font-semibold leading-snug text-slate-100 transition group-hover:text-rose-400"
           :title="game.title"
         >
           {{ game.title }}
-        </a>
+        </h3>
         <p class="mt-1 text-xs text-slate-400">
           <span v-if="game.releaseDate">發售 {{ game.releaseDate }}</span>
           <span v-if="game.releaseDate && game.publisher"> · </span>
           <span v-if="game.publisher">{{ game.publisher }}</span>
         </p>
+
+        <!-- Metadata tags: players, language, category, size -->
+        <div
+          v-if="playersLabel || hasChinese || topCategories.length > 0 || sizeLabel"
+          class="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px]"
+        >
+          <span
+            v-if="playersLabel"
+            class="rounded-md bg-slate-800/90 px-2 py-0.5 text-slate-200"
+          >
+            {{ (game.playersMax ?? 1) > 1 ? '👥' : '👤' }} {{ playersLabel }}
+          </span>
+          <span
+            v-if="hasChinese"
+            class="rounded-md bg-emerald-500/15 px-2 py-0.5 font-medium text-emerald-300"
+          >
+            中文
+          </span>
+          <span
+            v-for="cat in topCategories"
+            :key="cat"
+            class="rounded-md bg-slate-800/70 px-2 py-0.5 text-slate-300"
+          >
+            {{ cat }}
+          </span>
+          <span
+            v-if="sizeLabel"
+            class="rounded-md bg-slate-800/50 px-1.5 py-0.5 text-slate-400"
+          >
+            {{ sizeLabel }}
+          </span>
+        </div>
       </div>
 
       <div class="mt-4 border-t border-slate-800 pt-3">

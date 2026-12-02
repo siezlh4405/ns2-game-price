@@ -70,6 +70,37 @@ def fetch_titledb_hk() -> list[dict[str, Any]]:
             or ""
         )
 
+        players_raw = entry.get("numberOfPlayers")
+        players_max: int | None = None
+        if isinstance(players_raw, int) and players_raw > 0:
+            players_max = players_raw
+        elif isinstance(players_raw, str) and players_raw.strip().isdigit():
+            val = int(players_raw.strip())
+            if val > 0:
+                players_max = val
+
+        categories = [
+            str(c).strip()
+            for c in (entry.get("category") or [])
+            if isinstance(c, str) and str(c).strip()
+        ]
+        languages = [
+            str(lang).strip().lower()
+            for lang in (entry.get("languages") or [])
+            if isinstance(lang, str) and str(lang).strip()
+        ]
+
+        size_raw = entry.get("size")
+        size_mb: int | None = None
+        if isinstance(size_raw, (int, float)) and size_raw > 0:
+            size_mb = max(1, round(size_raw / (1024 * 1024)))
+
+        screenshots = [
+            str(u).strip()
+            for u in (entry.get("screenshots") or [])
+            if isinstance(u, str) and str(u).strip().startswith("http")
+        ][:6]
+
         games.append(
             {
                 "nsuid": nsuid,
@@ -79,6 +110,13 @@ def fetch_titledb_hk() -> list[dict[str, Any]]:
                 "releaseDate": _format_release_date(entry.get("releaseDate")),
                 "imageUrl": image_url,
                 "storeUrl": f"https://store.nintendo.com.hk/{nsuid}",
+                "playersMax": players_max,
+                "categories": categories,
+                "languages": languages,
+                "sizeMB": size_mb,
+                "intro": (entry.get("intro") or "").strip(),
+                "description": (entry.get("description") or "").strip(),
+                "screenshots": screenshots,
                 "sources": ["titledb_hk"],
             }
         )

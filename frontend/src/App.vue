@@ -1,8 +1,15 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import GameCard from './components/GameCard.vue'
+import GameDetailModal from './components/GameDetailModal.vue'
 import { useWishlist } from './composables/useWishlist'
-import type { FilterTab, Game, GamesPayload, SortOption } from './types/game'
+import type {
+  FilterTab,
+  Game,
+  GamesPayload,
+  PlayersFilter,
+  SortOption,
+} from './types/game'
 
 const payload = ref<GamesPayload | null>(null)
 const loading = ref(true)
@@ -12,11 +19,53 @@ const activeTab = ref<FilterTab>('on_sale')
 const searchQuery = ref('')
 const sortBy = ref<SortOption>('discount_desc')
 const onlyOnSaleInTab = ref(false)
+const playersFilter = ref<PlayersFilter>('all')
+const selectedCategory = ref('')
+const onlyChinese = ref(false)
+const selectedGame = ref<Game | null>(null)
 const PAGE_SIZE = 60
 const visibleCount = ref(PAGE_SIZE)
 
-watch([activeTab, searchQuery, sortBy, onlyOnSaleInTab], () => {
-  visibleCount.value = PAGE_SIZE
+watch(
+  [
+    activeTab,
+    searchQuery,
+    sortBy,
+    onlyOnSaleInTab,
+    playersFilter,
+    selectedCategory,
+    onlyChinese,
+  ],
+  () => {
+    visibleCount.value = PAGE_SIZE
+  }
+)
+
+const hasActiveDetailFilters = computed(
+  () =>
+    playersFilter.value !== 'all' ||
+    selectedCategory.value !== '' ||
+    onlyChinese.value ||
+    searchQuery.value.trim() !== ''
+)
+
+function resetDetailFilters() {
+  playersFilter.value = 'all'
+  selectedCategory.value = ''
+  onlyChinese.value = false
+  searchQuery.value = ''
+}
+
+const availableCategories = computed<string[]>(() => {
+  const counts = new Map<string, number>()
+  for (const g of payload.value?.games ?? []) {
+    for (const c of g.categories ?? []) {
+      counts.set(c, (counts.get(c) ?? 0) + 1)
+    }
+  }
+  return [...counts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .map(([cat]) => cat)
 })
 
 const { has: isWishlisted, toggle: toggleWishlist, count: wishlistCount } = useWishlist()
@@ -70,11 +119,30 @@ const filteredGames = computed<Game[]>(() => {
       return false
     }
 
+    if (playersFilter.value === 'multiplayer' && (g.playersMax ?? 0) < 2) {
+      return false
+    }
+    if (playersFilter.value === 'party' && (g.playersMax ?? 0) < 4) {
+      return false
+    }
+    if (playersFilter.value === 'single' && g.playersMax !== 1) {
+      return false
+    }
+
+    if (selectedCategory.value && !(g.categories ?? []).includes(selectedCategory.value)) {
+      return false
+    }
+
+    if (onlyChinese.value && !(g.languages ?? []).includes('zh')) {
+      return false
+    }
+
     if (q) {
       const hitTitle = g.title.toLowerCase().includes(q)
       const hitPub = g.publisher.toLowerCase().includes(q)
       const hitId = g.nsuid.includes(q)
-      if (!hitTitle && !hitPub && !hitId) return false
+      const hitCat = (g.categories ?? []).some((c) => c.toLowerCase().includes(q))
+      if (!hitTitle && !hitPub && !hitId && !hitCat) return false
     }
     return true
   })
@@ -213,6 +281,50 @@ const tabs = computed<{ key: FilterTab; label: string; count?: number }[]>(() =>
             </select>
           </div>
         </div>
+
+        <!-- Secondary Detail Filters -->
+        <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-800/60 pt-3">
+          <select
+            v-model="playersFilter"
+            class="rounded-xl border border-slate-800 bg-slate-900 px-3 py-1.5 text-xs text-slate-200 focus:border-rose-500 focus:outline-none"
+          >
+            <option value="all">👥 遊玩人數：不限</option>
+            <option value="multiplayer">👥 多人遊玩（2人以上）</option>
+            <option value="party">🎉 派對同樂（4人以上）</option>
+            <option value="single">👤 單人遊戲（1人）</option>
+          </select>
+
+          <select
+            v-if="availableCategories.length > 0"
+            v-model="selectedCategory"
+            class="rounded-xl border border-slate-800 bg-slate-900 px-3 py-1.5 text-xs text-slate-200 focus:border-rose-500 focus:outline-none"
+          >
+            <option value="">🏷️ 遊戲類型：全部</option>
+            <option v-for="cat in availableCategories" :key="cat" :value="cat">
+              {{ cat }}
+            </option>
+          </select>
+
+          <label
+            class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-900 px-3 py-1.5 text-xs text-slate-300"
+          >
+            <input
+              v-model="onlyChinese"
+              type="checkbox"
+              class="h-3.5 w-3.5 rounded accent-emerald-500"
+            />
+            只看支援中文
+          </label>
+
+          <button
+            v-if="hasActiveDetailFilters"
+            type="button"
+            class="rounded-xl px-2.5 py-1.5 text-xs text-rose-400 transition hover:bg-slate-800 hover:text-rose-300"
+            @click="resetDetailFilters"
+          >
+            清除篩選
+          </button>
+        </div>
       </div>
     </header>
 
@@ -255,6 +367,7 @@ const tabs = computed<{ key: FilterTab; label: string; count?: number }[]>(() =>
             :game="game"
             :is-wishlisted="isWishlisted(game.nsuid)"
             @toggle-wishlist="toggleWishlist"
+            @select-game="selectedGame = $event"
           />
         </div>
 
@@ -269,6 +382,14 @@ const tabs = computed<{ key: FilterTab; label: string; count?: number }[]>(() =>
         </div>
       </template>
     </main>
+
+    <GameDetailModal
+      v-if="selectedGame"
+      :game="selectedGame"
+      :is-wishlisted="isWishlisted(selectedGame.nsuid)"
+      @close="selectedGame = null"
+      @toggle-wishlist="toggleWishlist"
+    />
 
     <footer class="mt-12 border-t border-slate-900 py-6 text-center text-xs text-slate-500">
       資料由 GitHub Actions 定時查詢任天堂台灣區價格 API（TWD），實際售價以主機 Nintendo eShop 為準。

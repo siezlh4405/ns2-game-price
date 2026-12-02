@@ -8,6 +8,11 @@ export interface Game {
   releaseDate: string
   imageUrl: string
   storeUrl: string
+  playersMax?: number | null
+  playersText?: string
+  categories?: string[]
+  languages?: string[]
+  sizeMB?: number | null
   salesStatus: string
   currency: string
   regularPrice: number
@@ -20,6 +25,22 @@ export interface Game {
   allTimeLow: number | null
   isAllTimeLow: boolean
   sources: string[]
+}
+
+export interface PriceHistoryPoint {
+  d: string
+  p: number
+  r: number
+}
+
+export interface GameDetail {
+  intro?: string
+  description?: string
+  screenshots?: string[]
+  playModes?: string[]
+  controllers?: string
+  languagesRaw?: string
+  priceHistory?: PriceHistoryPoint[]
 }
 
 export interface GamesPayload {
@@ -36,6 +57,8 @@ export interface GamesPayload {
 }
 
 export type FilterTab = 'on_sale' | 'switch2' | 'switch' | 'wishlist' | 'all'
+
+export type PlayersFilter = 'all' | 'multiplayer' | 'party' | 'single'
 
 export type SortOption =
   | 'discount_desc'
