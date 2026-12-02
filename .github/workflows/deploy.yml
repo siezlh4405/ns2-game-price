@@ -22,10 +22,22 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
+      - name: Checkout main (frontend)
         uses: actions/checkout@v7
         with:
           ref: main
+
+      - name: Checkout data branch
+        uses: actions/checkout@v7
+        with:
+          ref: data
+          path: _data_branch
+          fetch-depth: 1
+
+      - name: Copy eShop data into frontend/public/data
+        run: |
+          mkdir -p frontend/public/data
+          cp -r _data_branch/public/. frontend/public/data/
 
       - name: Setup Node.js
         uses: actions/setup-node@v7

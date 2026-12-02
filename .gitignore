@@ -4,3 +4,11 @@ __pycache__/
 *.pyc
 .DS_Store
 Thumbs.db
+
+# Generated/cached eShop data (stored on dedicated orphan `data` branch)
+data/catalog.json
+data/history.json
+data/details_cache.json
+frontend/public/data/games.json
+frontend/public/data/details/
+_data_branch/

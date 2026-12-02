@@ -22,8 +22,24 @@ jobs:
     outputs:
       changed: ${{ steps.commit.outputs.changed }}
     steps:
-      - name: Checkout
+      - name: Checkout main (code)
         uses: actions/checkout@v7
+
+      - name: Checkout data branch (cached data)
+        uses: actions/checkout@v7
+        with:
+          ref: data
+          path: _data_branch
+          fetch-depth: 1
+
+      - name: Restore cached data
+        run: |
+          mkdir -p data frontend/public/data
+          for f in catalog.json history.json details_cache.json; do
+            if [ -f "_data_branch/$f" ]; then
+              cp "_data_branch/$f" "data/$f"
+            fi
+          done
 
       - name: Setup Python
         uses: actions/setup-python@v7
@@ -38,18 +54,34 @@ jobs:
             python scraper/main.py --skip-hk
           fi
 
-      - name: Commit updated data and price history
+      - name: Push updated data to data branch (single commit)
         id: commit
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/catalog.json data/history.json frontend/public/data/games.json frontend/public/data/details
-          if git diff --cached --quiet; then
+          cp data/catalog.json _data_branch/catalog.json
+          cp data/history.json _data_branch/history.json
+          if [ -f data/details_cache.json ]; then
+            cp data/details_cache.json _data_branch/details_cache.json
+          fi
+
+          rm -rf _data_branch/public
+          mkdir -p _data_branch/public
+          cp frontend/public/data/games.json _data_branch/public/games.json
+          if [ -d frontend/public/data/details ]; then
+            cp -r frontend/public/data/details _data_branch/public/details
+          fi
+
+          cd _data_branch
+          if [ -z "$(git status --porcelain)" ]; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
             echo "No data changes detected."
           else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git checkout --orphan data-latest
+            git add -A
             git commit -m "chore(data): update TW eShop prices [skip ci]"
-            git push
+            git branch -M data-latest data
+            git push --force origin data
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
 
